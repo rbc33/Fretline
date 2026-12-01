@@ -566,6 +566,14 @@ window.fretline = {
   // Para depurar desde la consola de Safari: fretline.debug().api / .ctx
   debug() { return { api: state.api, ctx: audioContext(), state }; },
 
+  // Tonalidad de la canción y escala de cada pista (sobre la partitura actual, con ediciones).
+  // Swift lo llama con callAsyncJavaScript y recibe el JSON como valor de retorno.
+  analyzeJSON() {
+    const score = state.api?.score;
+    if (!score) throw new Error('The tab is still loading.');
+    return JSON.stringify(analyzeScore(score));
+  },
+
   // song: { url, syncPoints?: FlatSyncPoint[], mode?: 'synth'|'youtube' }
   loadSong(song) {
     state.songUrl = song.url;
@@ -824,16 +832,6 @@ if (navigator.maxTouchPoints === 0) {
 // ---------- editor ----------
 const editor = new Editor({
   alphaTab,
-  // Tonalidad de la canción y escala de cada pista (sobre la partitura actual, con ediciones)
-  analyze(requestId) {
-    try {
-      const score = state.api?.score;
-      if (!score) throw new Error('The tab is still loading.');
-      post('analysis', { requestId, json: JSON.stringify(analyzeScore(score)) });
-    } catch (e) {
-      post('analysis', { requestId, error: String(e?.message || e) });
-    }
-  },
   getApi: () => state.api,
   post,
   el,

@@ -114,7 +114,6 @@ final class TabEngine: NSObject, WKScriptMessageHandler {
     @ObservationIgnored private var conversions: [String: CheckedContinuation<SongsterrConversion, Error>] = [:]
     @ObservationIgnored private var exports: [String: CheckedContinuation<(Data, [SyncPoint]), Error>] = [:]
     @ObservationIgnored private var creations: [String: CheckedContinuation<Data, Error>] = [:]
-    @ObservationIgnored private var analyses: [String: CheckedContinuation<SongAnalysis, Error>] = [:]
 
     /// Estado del editor que publica la capa web
     private(set) var editorState = EditorState()
@@ -223,7 +222,7 @@ final class TabEngine: NSObject, WKScriptMessageHandler {
                                     arguments: ["fn": fn, "args": args],
                                     in: nil, in: .page) { [weak self] result in
             if case .failure(let error) = result {
-                self?.lastError = "JS \(fn): \(error.localizedDescription)"
+                self?.lastError = "JS \(fn): \(Self.jsMessage(error))"
             }
         }
     }
@@ -257,11 +256,33 @@ final class TabEngine: NSObject, WKScriptMessageHandler {
 
     /// Tonalidad de la canción y escala de cada instrumento (se calcula en JS sobre la partitura cargada)
     func analyze() async throws -> SongAnalysis {
-        let requestId = UUID().uuidString
-        return try await withCheckedThrowingContinuation { continuation in
-            analyses[requestId] = continuation
-            invoke("analyze", [requestId])
+        guard isReady else { throw EditorError.failed("The tab is still loading.") }
+        let value: Any?
+        do {
+            value = try await webView.callAsyncJavaScript(
+                "if (!window.fretline.analyzeJSON) return null; return window.fretline.analyzeJSON();",
+                arguments: [:], in: nil, contentWorld: .page)
+        } catch {
+            throw EditorError.failed(Self.jsMessage(error))
         }
+        guard let json = value as? String else {
+            throw EditorError.failed("The app’s web files are out of date. Do a clean build (./clean.sh, then build again).")
+        }
+        do {
+            return try JSONDecoder().decode(SongAnalysis.self, from: Data(json.utf8))
+        } catch {
+            throw EditorError.failed("Couldn’t read the analysis: \(error.localizedDescription)")
+        }
+    }
+
+    /// Mensaje real de una excepción de JavaScript (WebKit solo dice «A JavaScript exception occurred»)
+    static func jsMessage(_ error: Error) -> String {
+        let info = (error as NSError).userInfo
+        if let message = info["WKJavaScriptExceptionMessage"] as? String {
+            if let line = info["WKJavaScriptExceptionLineNumber"] { return "\(message) (line \(line))" }
+            return message
+        }
+        return error.localizedDescription
     }
 
     // MARK: - Eventos desde JS
@@ -378,15 +399,6 @@ final class TabEngine: NSObject, WKScriptMessageHandler {
                 continuation.resume(returning: data)
             } else {
                 continuation.resume(throwing: EditorError.failed(body["error"] as? String ?? "Couldn’t create the tab."))
-            }
-
-        case "analysis":
-            guard let id = body["requestId"] as? String, let continuation = analyses.removeValue(forKey: id) else { return }
-            if let json = body["json"] as? String, let data = json.data(using: .utf8),
-               let analysis = try? JSONDecoder().decode(SongAnalysis.self, from: data) {
-                continuation.resume(returning: analysis)
-            } else {
-                continuation.resume(throwing: EditorError.failed(body["error"] as? String ?? "Couldn’t analyze the tab."))
             }
 
         case "songsterrConverted":
