@@ -114,6 +114,7 @@ final class TabEngine: NSObject, WKScriptMessageHandler {
     @ObservationIgnored private var conversions: [String: CheckedContinuation<SongsterrConversion, Error>] = [:]
     @ObservationIgnored private var exports: [String: CheckedContinuation<(Data, [SyncPoint]), Error>] = [:]
     @ObservationIgnored private var creations: [String: CheckedContinuation<Data, Error>] = [:]
+    @ObservationIgnored private var analyses: [String: CheckedContinuation<SongAnalysis, Error>] = [:]
 
     /// Estado del editor que publica la capa web
     private(set) var editorState = EditorState()
@@ -252,6 +253,17 @@ final class TabEngine: NSObject, WKScriptMessageHandler {
         }
     }
 
+    // MARK: - Análisis
+
+    /// Tonalidad de la canción y escala de cada instrumento (se calcula en JS sobre la partitura cargada)
+    func analyze() async throws -> SongAnalysis {
+        let requestId = UUID().uuidString
+        return try await withCheckedThrowingContinuation { continuation in
+            analyses[requestId] = continuation
+            invoke("analyze", [requestId])
+        }
+    }
+
     // MARK: - Eventos desde JS
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -366,6 +378,15 @@ final class TabEngine: NSObject, WKScriptMessageHandler {
                 continuation.resume(returning: data)
             } else {
                 continuation.resume(throwing: EditorError.failed(body["error"] as? String ?? "Couldn’t create the tab."))
+            }
+
+        case "analysis":
+            guard let id = body["requestId"] as? String, let continuation = analyses.removeValue(forKey: id) else { return }
+            if let json = body["json"] as? String, let data = json.data(using: .utf8),
+               let analysis = try? JSONDecoder().decode(SongAnalysis.self, from: data) {
+                continuation.resume(returning: analysis)
+            } else {
+                continuation.resume(throwing: EditorError.failed(body["error"] as? String ?? "Couldn’t analyze the tab."))
             }
 
         case "songsterrConverted":

@@ -5,6 +5,7 @@
 import * as alphaTab from './vendor/alphatab/alphaTab.min.mjs';
 import { buildScore, videoPointsToSync, playOrder, chooseVideo } from './songsterr/convert.js';
 import { Editor, TUNINGS } from './editor.js';
+import { analyzeScore } from './analysis.js';
 
 const BASE = new URL('./', import.meta.url).href;
 const el = document.getElementById('tab');
@@ -823,6 +824,16 @@ if (navigator.maxTouchPoints === 0) {
 // ---------- editor ----------
 const editor = new Editor({
   alphaTab,
+  // Tonalidad de la canción y escala de cada pista (sobre la partitura actual, con ediciones)
+  analyze(requestId) {
+    try {
+      const score = state.api?.score;
+      if (!score) throw new Error('The tab is still loading.');
+      post('analysis', { requestId, json: JSON.stringify(analyzeScore(score)) });
+    } catch (e) {
+      post('analysis', { requestId, error: String(e?.message || e) });
+    }
+  },
   getApi: () => state.api,
   post,
   el,

@@ -51,6 +51,7 @@ private struct PlayerContent: View {
     @State private var horizontal = false
     @State private var scale: Double = 1.0
     @State private var showTracks = false
+    @State private var showKey = false
     @State private var showVideoLink = false
     @State private var syncEditing = false
     @State private var barSelecting = false
@@ -175,6 +176,7 @@ private struct PlayerContent: View {
             }
         }
         .sheet(isPresented: $showTuner) { TunerView() }
+        .sheet(isPresented: $showKey) { KeySheet(engine: engine) }
         .sheet(isPresented: $showTracks) {
             TracksSheet(engine: engine).presentationDetents([.medium, .large])
         }
@@ -409,6 +411,10 @@ private struct PlayerContent: View {
             }
             .keyboardShortcut("t")
             .help("Chromatic tuner (⌘T). Pauses playback")
+            Button("Key", systemImage: "music.quarternote.3") { showKey = true }
+                .keyboardShortcut("k")
+                .disabled(engine.tracks.isEmpty)
+                .help("Song key and the scale each instrument uses (⌘K)")
             Button("Tracks", systemImage: "list.bullet") { showTracks = true }
                 .disabled(engine.tracks.isEmpty)
                 .help("Show, hide, mute or solo tracks")
