@@ -63,6 +63,7 @@ struct LibraryView: View {
                 }
             }
             .searchable(text: $search, prompt: "Search your library and Songsterr")
+            .hideKeyboardButton()
             .task(id: trimmedSearch) { await searchSongsterr(trimmedSearch) }
             .navigationTitle("Fretline")
             .navigationDestination(for: Song.self) { PlayerView(song: $0, startEditing: $0.id == newSongId) }

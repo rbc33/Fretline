@@ -67,3 +67,44 @@ enum Device {
         #endif
     }
 }
+
+extension View {
+    /// iPhone/iPad: botón en la barra superior para ocultar el teclado mientras está en pantalla;
+    /// deslizar la lista también lo oculta. En Mac no hace nada.
+    func hideKeyboardButton() -> some View {
+        #if os(iOS)
+        modifier(HideKeyboardButton())
+        #else
+        self
+        #endif
+    }
+}
+
+#if os(iOS)
+private struct HideKeyboardButton: ViewModifier {
+    @State private var keyboardVisible = false
+
+    func body(content: Content) -> some View {
+        content
+            .scrollDismissesKeyboard(.interactively)
+            .toolbar {
+                if keyboardVisible {
+                    ToolbarItem(placement: .topBarTrailing) { button }
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                keyboardVisible = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                keyboardVisible = false
+            }
+    }
+
+    private var button: some View {
+        Button("Hide Keyboard", systemImage: "keyboard.chevron.compact.down") {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
+        .help("Hide the keyboard")
+    }
+}
+#endif

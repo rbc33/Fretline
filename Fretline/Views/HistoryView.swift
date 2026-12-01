@@ -80,6 +80,7 @@ struct HistoryView: View {
                         }
                     }
                     .searchable(text: $search, prompt: "Search history")
+                    .hideKeyboardButton()
                 }
             }
             .sheetSize(width: 560, height: 520)
