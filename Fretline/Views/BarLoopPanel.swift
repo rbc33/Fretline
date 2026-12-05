@@ -27,6 +27,25 @@ struct BarLoopPanel: View {
 
             Spacer()
 
+            // Mover el pasaje a la cuerda vecina sonando igual (p. ej. un riff de la 6ª a la 5ª)
+            VStack(spacing: 2) {
+                Text("String").font(.caption2).foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    Button { engine.moveSelectionToString(1) } label: { Image(systemName: "arrow.up") }
+                        .help("Move these bars one string up, same notes (e.g. 6th → 5th string)")
+                        .disabled(engine.barSelection == nil)
+                    Button { engine.moveSelectionToString(-1) } label: { Image(systemName: "arrow.down") }
+                        .help("Move these bars one string down, same notes (e.g. 5th → 6th string)")
+                        .disabled(engine.barSelection == nil)
+                    Button(action: onUndoEdit) { Image(systemName: "arrow.uturn.backward") }
+                        .disabled(unsavedEditCount == 0)
+                        .help("Undo the last string move")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+            .help(engine.barSelection == nil ? "Select bars first to move them to another string" : "")
+
             if let range = engine.barSelection {
                 stepper(label: "Start", value: range.lowerBound + 1,
                         minus: { engine.adjustBarSelection(start: -1) },
@@ -49,22 +68,6 @@ struct BarLoopPanel: View {
                         .disabled(engine.barCount > 0 && range.upperBound >= engine.barCount - 1)
                 }
                 .buttonStyle(.bordered)
-
-                // Mover el pasaje a la cuerda vecina sonando igual (p. ej. un riff de la 6ª a la 5ª)
-                VStack(spacing: 2) {
-                    Text("String").font(.caption2).foregroundStyle(.secondary)
-                    HStack(spacing: 4) {
-                        Button { engine.moveSelectionToString(1) } label: { Image(systemName: "arrow.up") }
-                            .help("Move these bars one string up, same notes (e.g. 6th → 5th string)")
-                        Button { engine.moveSelectionToString(-1) } label: { Image(systemName: "arrow.down") }
-                            .help("Move these bars one string down, same notes (e.g. 5th → 6th string)")
-                        Button(action: onUndoEdit) { Image(systemName: "arrow.uturn.backward") }
-                            .disabled(unsavedEditCount == 0)
-                            .help("Undo the last string move")
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
 
                 Toggle(isOn: $looping) { Label("Repeat", systemImage: "repeat") }
                     .toggleStyle(.button)
