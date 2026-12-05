@@ -636,7 +636,8 @@ window.fretline = {
   // Mueve los compases seleccionados de las pistas visibles a la cuerda vecina
   moveSelectionToString(delta) {
     const api = state.api;
-    const sel = state.barSel;
+    // En el editor, sin compases seleccionados se mueve el compás del cursor
+    const sel = state.barSel || (editor?.enabled ? { start: editor.cursor.bar, end: editor.cursor.bar } : null);
     if (!api?.score || !sel) return post('notice', { message: 'Select one or more bars first.' });
     const op = { tracks: api.tracks.map((t) => t.index), start: sel.start, end: sel.end, delta };
     if (editor?.enabled) {

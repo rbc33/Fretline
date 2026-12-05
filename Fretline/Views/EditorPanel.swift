@@ -189,12 +189,15 @@ struct EditorPanel: View {
                 Button(barSelection.map { $0.count > 1 ? "Duplicate Bars \($0.lowerBound + 1)–\($0.upperBound + 1)" : "Duplicate Bar \($0.lowerBound + 1)" } ?? "Duplicate This Bar",
                        systemImage: "plus.square.on.square") { engine.editor("duplicateBars") }
                 Divider()
+                Button("Move to String Above (Same Notes)", systemImage: "arrow.up") { engine.moveSelectionToString(1) }
+                Button("Move to String Below (Same Notes)", systemImage: "arrow.down") { engine.moveSelectionToString(-1) }
+                Divider()
                 Button(barSelection.map { $0.count > 1 ? "Delete Bars \($0.lowerBound + 1)–\($0.upperBound + 1)" : "Delete Bar \($0.lowerBound + 1)" } ?? "Delete This Bar",
                        systemImage: "trash", role: .destructive) { engine.editor("deleteBars") }
             } label: {
                 Label("Bars", systemImage: "square.split.2x1")
             }
-            .help("Insert, duplicate or delete bars. Select bars first to duplicate or delete several")
+            .help("Insert, duplicate, delete or move bars to another string. Select bars first to change several")
         }
         .buttonStyle(.bordered)
     }
