@@ -22,6 +22,15 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "0.6.6",
+          "buildVersion": "59",
+          "date": "2026-12-11T18:06:11+00:00",
+          "localizedDescription": "Fretline 0.6.6. Full release notes: https://github.com/rbc33/Fretline/releases/tag/v0.6.6",
+          "downloadURL": "https://github.com/rbc33/Fretline/releases/download/v0.6.6/Fretline-0.6.6.ipa",
+          "size": 3712949,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "0.6.5",
           "buildVersion": "57",
           "date": "2026-12-11T17:56:41+00:00",
