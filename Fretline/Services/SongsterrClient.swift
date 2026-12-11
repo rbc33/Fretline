@@ -164,20 +164,31 @@ struct SongsterrClient {
 
     private func getJSON(_ urlString: String, what: String) async throws -> Any {
         guard let url = URL(string: urlString) else { throw SongsterrError.invalidURL }
-        // Si Songsterr limita (429), espera lo que pida (Retry-After) y reintenta un par de veces
+        // La API de songsterr.com solo responde a navegadores: va por el WebView oculto.
+        // Los JSON del CDN (cloudfront) siguen yendo por URLSession.
+        if url.host == "www.songsterr.com" {
+            return try await getJSONFromWeb(url, what: what)
+        }
+        let (data, response) = try await session.data(from: url)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw SongsterrError.http(http.statusCode, what)
+        }
+        return try JSONSerialization.jsonObject(with: data)
+    }
+
+    private func getJSONFromWeb(_ url: URL, what: String) async throws -> Any {
         var attempt = 0
         while true {
-            let (data, response) = try await session.data(from: url)
-            guard let http = response as? HTTPURLResponse else { return try JSONSerialization.jsonObject(with: data) }
-            if http.statusCode == 429, attempt < 2 {
+            let (status, body) = try await SongsterrWebFetcher.shared.fetch(url)
+            // Limitado o bloqueado: recarga songsterr.com (cookies nuevas), espera y reintenta
+            if (status == 429 || status == 403), attempt < 2 {
                 attempt += 1
-                let retryAfter = Double(http.value(forHTTPHeaderField: "Retry-After") ?? "") ?? Double(attempt * 2)
-                try await Task.sleep(for: .seconds(min(max(retryAfter, 1), 8)))
+                await SongsterrWebFetcher.shared.reset()
+                try await Task.sleep(for: .seconds(Double(attempt * 2)))
                 continue
             }
-            if !(200..<300).contains(http.statusCode) {
-                throw SongsterrError.http(http.statusCode, what)
-            }
+            guard (200..<300).contains(status) else { throw SongsterrError.http(status, what) }
+            guard let data = body.data(using: .utf8) else { throw SongsterrError.badResponse(what) }
             return try JSONSerialization.jsonObject(with: data)
         }
     }
