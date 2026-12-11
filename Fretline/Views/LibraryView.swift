@@ -150,7 +150,14 @@ struct LibraryView: View {
             if trimmedSearch.count < 2 {
                 Text("Type at least 2 characters to search Songsterr.").foregroundStyle(.secondary)
             } else if let songsterrError {
-                Label(songsterrError, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                HStack {
+                    Label(songsterrError, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    Spacer()
+                    Button("Try Again", systemImage: "arrow.clockwise") {
+                        Task { await searchSongsterr(trimmedSearch, debounce: false) }
+                    }
+                    .help("Search Songsterr again")
+                }
             } else if songsterrResults.isEmpty {
                 if songsterrSearching {
                     HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Searching Songsterr…") }
@@ -247,7 +254,7 @@ struct LibraryView: View {
         return r.artist.isEmpty ? tracks : "\(r.artist) · \(tracks)"
     }
 
-    private func searchSongsterr(_ pattern: String) async {
+    private func searchSongsterr(_ pattern: String, debounce: Bool = true) async {
         songsterrError = nil
         songsterrHasMore = false
         songsterrLoadingMore = false
@@ -259,7 +266,7 @@ struct LibraryView: View {
         }
         songsterrSearching = true
         // Espera a que se deje de escribir; si cambia el texto, esta tarea se cancela
-        try? await Task.sleep(for: .milliseconds(400))
+        if debounce { try? await Task.sleep(for: .milliseconds(600)) }
         guard !Task.isCancelled else { return }
         do {
             let results = try await SongsterrClient().search(pattern, size: Self.songsterrPageSize)

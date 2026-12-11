@@ -16,6 +16,7 @@ enum SongsterrError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidURL: return "That URL isn’t recognized. Paste a songsterr.com link (…-s12345) or the song number."
+        case .http(429, _): return "Songsterr is getting too many requests right now. Wait a few seconds and try again."
         case .http(let code, let what): return "Songsterr returned \(code) when requesting \(what)."
         case .badResponse(let what): return "Unexpected response from Songsterr (\(what)). Their format may have changed."
         case .conversion(let msg): return "Couldn’t convert the tab: \(msg)"
@@ -40,14 +41,25 @@ struct SongsterrClient {
         "d3rrfvx08uyjp1.cloudfront.net",
     ]
 
-    let session: URLSession = {
+    /// Una sola sesión para toda la app: reutiliza la conexión y las cookies de Songsterr
+    /// (antes se creaba una por petición, y cada búsqueda parecía un cliente nuevo).
+    private static let sharedSession: URLSession = {
         let config = URLSessionConfiguration.default
+        config.httpCookieAcceptPolicy = .always
+        config.httpShouldSetCookies = true
         config.httpAdditionalHeaders = [
             "Accept": "application/json",
+            "Accept-Language": "en-US,en;q=0.9",
+            "Referer": "https://www.songsterr.com/",
             "User-Agent": "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
         ]
         return URLSession(configuration: config)
     }()
+
+    var session: URLSession { Self.sharedSession }
+
+    /// Resultados ya pedidos (búsqueda + página): volver a una búsqueda no repite la petición
+    @MainActor private static var searchCache: [String: [SearchResult]] = [:]
 
     /// Acepta "https://www.songsterr.com/a/wsa/artista-cancion-tab-s12345", "…-s12345t2" o "12345".
     static func songId(from input: String) -> Int? {
@@ -132,24 +144,42 @@ struct SongsterrClient {
                                  URLQueryItem(name: "from", value: String(from)),
                                  URLQueryItem(name: "pattern", value: pattern)]
         guard let url = components.url?.absoluteString else { return [] }
+        let cacheKey = "\(pattern.lowercased())|\(from)|\(size)"
+        if let cached = await Self.searchCache[cacheKey] { return cached }
         let json = try await getJSON(url, what: "search results")
         guard let list = json as? [[String: Any]] else { throw SongsterrError.badResponse("search") }
-        return list.compactMap { item in
+        let results: [SearchResult] = list.compactMap { item in
             guard let id = (item["songId"] as? NSNumber)?.intValue else { return nil }
             return SearchResult(songId: id,
                                 title: item["title"] as? String ?? "",
                                 artist: item["artist"] as? String ?? "",
                                 trackCount: (item["tracks"] as? [Any])?.count ?? 0)
         }
+        await MainActor.run {
+            if Self.searchCache.count > 200 { Self.searchCache.removeAll() }
+            Self.searchCache[cacheKey] = results
+        }
+        return results
     }
 
     private func getJSON(_ urlString: String, what: String) async throws -> Any {
         guard let url = URL(string: urlString) else { throw SongsterrError.invalidURL }
-        let (data, response) = try await session.data(from: url)
-        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw SongsterrError.http(http.statusCode, what)
+        // Si Songsterr limita (429), espera lo que pida (Retry-After) y reintenta un par de veces
+        var attempt = 0
+        while true {
+            let (data, response) = try await session.data(from: url)
+            guard let http = response as? HTTPURLResponse else { return try JSONSerialization.jsonObject(with: data) }
+            if http.statusCode == 429, attempt < 2 {
+                attempt += 1
+                let retryAfter = Double(http.value(forHTTPHeaderField: "Retry-After") ?? "") ?? Double(attempt * 2)
+                try await Task.sleep(for: .seconds(min(max(retryAfter, 1), 8)))
+                continue
+            }
+            if !(200..<300).contains(http.statusCode) {
+                throw SongsterrError.http(http.statusCode, what)
+            }
+            return try JSONSerialization.jsonObject(with: data)
         }
-        return try JSONSerialization.jsonObject(with: data)
     }
 }
 
